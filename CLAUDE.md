@@ -84,6 +84,15 @@ Selected via `telemetry.event_source: osquery | auditd | both` in `harness.yaml`
 ### Tier 2: LLM Agentic Reasoning
 The Control Plane (ThIOClaw agent) receives the Tier 1 results and uses an LLM (via Ollama) to perform deeper reasoning. It can request additional evidence, correlate signals against the theoretical exploit chain, and propose new queries — but it must go through the analyst for approval.
 
+### Detection-as-data & the shared Tier 1 pipeline
+A detection does not have to be hand-written pandas. `data_plane/generic.py` scores a detection straight from its `signals/<id>.yaml` `match:` blocks using a **closed** predicate vocabulary in `data_plane/predicates.py` (`eq ne gt ge lt le in contains startswith`). This is what makes ThIOClaw adoptable by D&R engineers who bring their own SIEM rules — and it is the secure choice: no code from a third-party detection repo is ever executed. Row-local field matches map to predicates; relational rules (self-joins, sequences, aggregations) stay a bespoke data plane like `data_plane/cve_2026_31431.py`.
+
+Both styles share `data_plane/pipeline.py` (`run_tier1_pipeline`), which owns the ingest → per-source score → reconcile → blind-cap → `Finding` → Tier 2 → report path. A data-plane target supplies only a `score_frame` callable; everything auditable (provenance, the blind cap, the contract) lives in the one pipeline.
+
+### Onboarding & benchmarking
+- `.claude/skills/onboard-detections/` — the guided onboarding skill (interview → research SIEM format → read repo → map to a pack → configure evidence securely → author benchmark cases). Auto-discovered in Claude Code.
+- `bench/` — labelled evidence fixtures + expected Tier 1 verdicts. `python -m bench.runner` prints a deterministic, model-independent scorecard; `--tier2` compares the LLM agent's verdict to that ground truth. This is the seam for evaluating the agent independently of which LLM backs it.
+
 ### Human-In-The-Loop (HITL)
 When the agent calls `propose_query_execution`, execution pauses and the analyst sees the rationale, performance impact, and proposed query in the terminal. The analyst must approve execution. After seeing results, they must approve any updates to the signature SQL files. The LLM cannot autonomously modify detection logic.
 

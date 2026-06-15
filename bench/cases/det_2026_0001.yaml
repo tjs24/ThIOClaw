@@ -1,0 +1,35 @@
+# Benchmark cases for the example detection DET-2026-0001.
+#
+# Each case is a labelled evidence fixture + the deterministic Tier 1 verdict it
+# MUST produce. The runner scores Tier 1 only (no LLM), so this benchmark is
+# model-independent: it is the ground-truth baseline you compare every model and
+# prompt against. Copy this file when you author cases for your own detection.
+
+detection: DET-2026-0001
+signals_file: signals/DET-2026-0001.yaml
+script: data_plane.generic
+
+cases:
+  - name: full_compromise
+    description: "Beacon + in-process root shell + web-shell staging -> exploited"
+    evidence: bench/evidence/det_2026_0001_compromise.json
+    event_source: osquery
+    expect:
+      verdict: exploited
+      signals_fired: [WEBPROC_OUTBOUND_SOCKET, PRIV_SHELL_FROM_WEB_UID, WEBSHELL_STAGING]
+
+  - name: beacon_only
+    description: "Only the web-worker outbound socket -> suspicious, not exploited"
+    evidence: bench/evidence/det_2026_0001_beacon_only.json
+    event_source: osquery
+    expect:
+      verdict: suspicious
+      signals_fired: [WEBPROC_OUTBOUND_SOCKET]
+
+  - name: benign_build
+    description: "Ordinary dev activity, no rule fires -> benign"
+    evidence: bench/evidence/det_2026_0001_benign.json
+    event_source: osquery
+    expect:
+      verdict: benign
+      signals_fired: []

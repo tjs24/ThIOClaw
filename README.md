@@ -269,6 +269,55 @@ See [CLAUDE.md](CLAUDE.md) for detailed instructions and design rationale.
 
 ---
 
+## Onboard Your Own Detections (no Python required)
+
+You don't have to hand-write pandas to bring your own detections. ThIOClaw
+scores **detection-as-data**: a rule is a `match:` block of predicates in YAML,
+evaluated by `data_plane/generic.py` against the normalized event frame. The
+predicate vocabulary is a **closed set** (`eq ne gt ge lt le in contains
+startswith`) — there is no `eval`, and ThIOClaw never executes code from your
+detection repo. See the worked example in [`signals/DET-2026-0001.yaml`](signals/DET-2026-0001.yaml).
+
+```yaml
+rules:
+  - id: PRIV_SHELL_FROM_WEB_UID
+    tier: exploited          # exploited | suspicious — drives the verdict
+    weight: 1.0
+    supported_sources: [osquery]    # be honest about blind spots
+    match:
+      event_type: process
+      all:
+        - {column: process_name, op: in, value: ["bash", "sh", "nc"]}
+        - {column: euid, op: eq, value: 0}
+        - {column: uid,  op: gt, value: 0}
+```
+
+**Guided onboarding.** Open this repo in Claude Code and run the
+[`/onboard-detections`](.claude/skills/onboard-detections/SKILL.md) skill. It
+interviews you about your SIEM, researches that dialect's rule format, reads your
+detection repo, maps the row-local rules into a pack (and flags the relational
+ones for a bespoke scorer), walks you through configuring evidence access
+**securely** (with full disclosure of where your data goes), and helps you author
+benchmark cases. Row-local field matches translate; joins/sequences/aggregations
+stay a bespoke `data_plane/<id>.py` (like the CVE's relational Q4).
+
+## Benchmark Your Detections (model-independent)
+
+A detection you can't measure is a detection you can't trust. A benchmark case is
+a labelled evidence fixture plus the deterministic Tier 1 verdict it must
+produce:
+
+```bash
+python -m bench.runner                 # score all cases in bench/cases/, print a scorecard
+python -m bench.runner --tier2         # also run the LLM agent; compare its verdict to the Tier 1 truth
+```
+
+Because Tier 1 is deterministic, the scorecard is a **model-independent ground
+truth** — fix it once, then measure any model, prompt, or provider against the
+same cases. The exit code is CI-friendly. See [`bench/README.md`](bench/README.md).
+
+---
+
 ## Running Tests
 
 ```bash

@@ -13,3 +13,20 @@ targets:
     skip_assessments:
       - not_affected_ubuntu_26_04
       - patched_kernel_pkg_exact_match
+
+  # Example BYO detection onboarded as DATA (no bespoke pandas). Scored by the
+  # generic data plane straight from its `match:` predicates. Disabled so the
+  # default `--once` run stays single-CVE; flip enabled:true to run it via the
+  # orchestrator, or exercise it through `python -m bench.runner` (see bench/).
+  - cve_id: DET-2026-0001
+    description: "Example: web-server compromise (outbound C2 + unpriv->root shell + web-shell staging)"
+    script: data_plane.generic
+    signals_file: signals/DET-2026-0001.yaml
+    priority: medium
+    enabled: false
+    trigger_assessments:
+      - vulnerable_or_not_confirmed_fixed
+      - running_kernel_pkg_not_matched
+    skip_assessments:
+      - not_affected_ubuntu_26_04
+      - patched_kernel_pkg_exact_match

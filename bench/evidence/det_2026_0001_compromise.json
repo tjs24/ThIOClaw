@@ -1,0 +1,53 @@
+[
+  {
+    "event_id": "b1_001",
+    "workload_id": "wl_bench_web1",
+    "ts": 1781265600,
+    "event_type": "socket",
+    "pid": 4401,
+    "ppid": 1,
+    "uid": 33,
+    "euid": 33,
+    "process_name": "php-fpm",
+    "cmdline": "php-fpm: pool www",
+    "socket_family": 2,
+    "socket_type": 1,
+    "socket_protocol": 6,
+    "module_name": null,
+    "file_path": null
+  },
+  {
+    "event_id": "b1_002",
+    "workload_id": "wl_bench_web1",
+    "ts": 1781265660,
+    "event_type": "file",
+    "pid": 4401,
+    "ppid": 1,
+    "uid": 33,
+    "euid": 33,
+    "process_name": "php-fpm",
+    "cmdline": "php-fpm: pool www",
+    "socket_family": null,
+    "socket_type": null,
+    "socket_protocol": null,
+    "module_name": null,
+    "file_path": "/var/www/html/uploads/shell.php"
+  },
+  {
+    "event_id": "b1_003",
+    "workload_id": "wl_bench_web1",
+    "ts": 1781265720,
+    "event_type": "process",
+    "pid": 4500,
+    "ppid": 4401,
+    "uid": 33,
+    "euid": 0,
+    "process_name": "bash",
+    "cmdline": "bash -i",
+    "socket_family": null,
+    "socket_type": null,
+    "socket_protocol": null,
+    "module_name": null,
+    "file_path": null
+  }
+]

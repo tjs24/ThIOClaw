@@ -1,0 +1,36 @@
+[
+  {
+    "event_id": "b3_001",
+    "workload_id": "wl_bench_web3",
+    "ts": 1781265600,
+    "event_type": "socket",
+    "pid": 5501,
+    "ppid": 1,
+    "uid": 33,
+    "euid": 33,
+    "process_name": "nginx",
+    "cmdline": "nginx: worker process",
+    "socket_family": 2,
+    "socket_type": 1,
+    "socket_protocol": 6,
+    "module_name": null,
+    "file_path": null
+  },
+  {
+    "event_id": "b3_002",
+    "workload_id": "wl_bench_web3",
+    "ts": 1781265660,
+    "event_type": "file",
+    "pid": 5501,
+    "ppid": 1,
+    "uid": 33,
+    "euid": 33,
+    "process_name": "nginx",
+    "cmdline": "nginx: worker process",
+    "socket_family": null,
+    "socket_type": null,
+    "socket_protocol": null,
+    "module_name": null,
+    "file_path": "/var/log/nginx/access.log"
+  }
+]

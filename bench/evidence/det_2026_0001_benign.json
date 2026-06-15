@@ -1,0 +1,53 @@
+[
+  {
+    "event_id": "b2_001",
+    "workload_id": "wl_bench_web2",
+    "ts": 1781265600,
+    "event_type": "socket",
+    "pid": 9001,
+    "ppid": 8800,
+    "uid": 1000,
+    "euid": 1000,
+    "process_name": "curl",
+    "cmdline": "curl https://updates.example.com",
+    "socket_family": 2,
+    "socket_type": 1,
+    "socket_protocol": 6,
+    "module_name": null,
+    "file_path": null
+  },
+  {
+    "event_id": "b2_002",
+    "workload_id": "wl_bench_web2",
+    "ts": 1781265660,
+    "event_type": "process",
+    "pid": 9100,
+    "ppid": 9001,
+    "uid": 1000,
+    "euid": 1000,
+    "process_name": "bash",
+    "cmdline": "bash -lc 'make build'",
+    "socket_family": null,
+    "socket_type": null,
+    "socket_protocol": null,
+    "module_name": null,
+    "file_path": null
+  },
+  {
+    "event_id": "b2_003",
+    "workload_id": "wl_bench_web2",
+    "ts": 1781265720,
+    "event_type": "file",
+    "pid": 9100,
+    "ppid": 9001,
+    "uid": 1000,
+    "euid": 1000,
+    "process_name": "bash",
+    "cmdline": "bash -lc 'make build'",
+    "socket_family": null,
+    "socket_type": null,
+    "socket_protocol": null,
+    "module_name": null,
+    "file_path": "/home/dev/project/notes.txt"
+  }
+]

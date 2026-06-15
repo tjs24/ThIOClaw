@@ -6,28 +6,16 @@ source through the TelemetrySource seam, scores each independently, then
 reconciles into one typed Finding (provenance preserved — decision 1.a) before
 handing off to the Tier 2 agent.
 
-The signal scoring math (Q1-Q6) is unchanged from the original single-source
-implementation; what's new is that it runs per source and the results carry
-detected_by / blind_sources / evidence_rows.
+The signal scoring math (Q1-Q6) is unchanged; the per-source ingest,
+reconciliation, blind cap, Finding contract, and Tier 2 hand-off now live in the
+shared `data_plane.pipeline` so the generic (BYO-detection) data plane reuses
+the exact same audited path. This module contributes only the bespoke scoring:
+Q2-Q6 over the event frame (incl. the relational Q4 self-join) and Q1 over the
+inventory snapshot.
 """
-import datetime
-import json
-import pathlib
-import subprocess
-import uuid
-
 import pandas as pd
-import yaml
 
-from harness.finding import (
-    Finding,
-    SignalHit,
-    SourceCoverage,
-    build_response_plan,
-    compute_verdict,
-)
-from harness.report_writer import write_tier1, write_final_report
-from telemetry.sources import SOURCE_REGISTRY
+from data_plane.pipeline import run_tier1_pipeline
 
 # Signal weight / tier / query id. Source support is read from the signal YAML.
 SIGNAL_META: dict[str, tuple[float, str, str]] = {
@@ -43,12 +31,6 @@ _EVENT_SIGNALS = [k for k in SIGNAL_META if k != "ALGIF_LOADED"]  # Q2-Q6
 SHELL_NAMES = frozenset(["bash", "sh", "dash", "su", "sudo", "id", "whoami",
                          "passwd", "useradd", "newgrp"])
 STAGING_PREFIXES = ("/tmp/", "/dev/shm/", "/proc/")
-
-_CONFIGURED_SOURCES = {
-    "osquery": ["osquery"],
-    "auditd": ["auditd"],
-    "both": ["osquery", "auditd"],
-}
 
 
 # ---------------------------------------------------------------------------
@@ -103,31 +85,13 @@ def score_inventory(inventory_df: pd.DataFrame) -> bool:
     return False
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-def _supported_sources(signals_file: str) -> dict[str, list[str]]:
-    """Read each rule's supported_sources from the signal YAML."""
-    out: dict[str, list[str]] = {}
-    try:
-        with open(signals_file) as f:
-            data = yaml.safe_load(f)
-        for rule in data.get("rules", []):
-            out[rule["id"]] = rule.get("supported_sources", ["osquery"])
-    except Exception:
-        pass
-    return out
-
-
-def _evidence(df: pd.DataFrame, n: int = 3) -> list[dict]:
-    """Top-n matching rows as JSON-safe dicts (to_json handles NaN + numpy)."""
-    if df is None or df.empty:
-        return []
-    return json.loads(df.head(n).to_json(orient="records"))
+def _score_inventory_signals(inventory_df: pd.DataFrame) -> dict[str, bool]:
+    """Adapt the Q1 snapshot check into the pipeline's {sig_id: fired} shape."""
+    return {"ALGIF_LOADED": score_inventory(inventory_df)}
 
 
 # ---------------------------------------------------------------------------
-# Entry point
+# Entry point — thin wrapper over the shared Tier 1 pipeline
 # ---------------------------------------------------------------------------
 def run_investigation(
     cve_id: str,
@@ -144,122 +108,28 @@ def run_investigation(
     event_source: str = "osquery",
     local_auditd_path: str = "",
     lookback_anchor: str = "latest_event",
+    run_tier2: bool = True,
+    docs_dir: str = "docs",
     extra_params: dict = None,
 ) -> dict:
-    run_id = run_id or str(uuid.uuid4())
-    output_path = pathlib.Path(output_dir)
-    output_path.mkdir(parents=True, exist_ok=True)
-    now_ts = datetime.datetime.utcnow().timestamp()
-
-    configured = _CONFIGURED_SOURCES.get(event_source, ["osquery"])
-    source_paths = {"osquery": local_events_path, "auditd": local_auditd_path}
-
-    # --- ingest every configured source through the seam (decision 2.b) ----
-    results = []
-    inventory_df = pd.DataFrame()
-    if raw_telemetry == "local":
-        for name in configured:
-            adapter = SOURCE_REGISTRY[name](
-                workload_id_default=(workload_id if workload_id != "ALL" else "ALL")
-            )
-            results.append(adapter.ingest(
-                source_paths.get(name, ""), workload_id=workload_id,
-                lookback_hours=lookback_hours, anchor=lookback_anchor, now_ts=now_ts,
-            ))
-        try:
-            inventory_df = pd.read_csv(local_inventory_path, dtype=str)
-        except Exception:
-            inventory_df = pd.DataFrame()
-
-    loaded = [r for r in results if r.ok]
-    loaded_names = [r.source for r in loaded]
-    per_source_hits = {r.source: score_events(r.frame) for r in loaded}
-    algif_loaded = score_inventory(inventory_df)
-
-    supported = _supported_sources(signals_file)
-
-    # --- reconcile per-source results into one Finding (decision 1.a) ------
-    signal_hits: list[SignalHit] = []
-    for sig_id, (weight, tier, q) in SIGNAL_META.items():
-        sup = supported.get(sig_id) or loaded_names          # fallback: no blind if YAML silent
-        blind = [s for s in sup if s not in loaded_names]
-
-        if sig_id == "ALGIF_LOADED":
-            fired = bool(algif_loaded)
-            detected_by = ["osquery"] if (fired and "osquery" in loaded_names) else []
-            rows: list[dict] = []
-        else:
-            detected_by = [n for n in loaded_names if not per_source_hits[n][sig_id].empty]
-            fired = bool(detected_by)
-            rows = []
-            for n in detected_by:
-                rows.extend(_evidence(per_source_hits[n][sig_id]))
-
-        signal_hits.append(SignalHit(
-            id=sig_id, weight=weight, tier=tier, fired=fired, query=q,
-            detected_by=detected_by, blind_sources=blind, evidence_rows=rows,
-        ))
-
-    coverage = SourceCoverage(
-        configured=configured,
-        loaded=loaded_names,
-        failed=[{"source": r.source, "reason": r.report.reason} for r in results if not r.ok],
-        visible_signals={
-            n: [sid for sid in SIGNAL_META if n in (supported.get(sid) or loaded_names)]
-            for n in loaded_names
-        },
+    return run_tier1_pipeline(
+        target_id=cve_id,
+        signal_meta=SIGNAL_META,
+        score_frame=score_events,
+        score_inventory=_score_inventory_signals,
+        workload_id=workload_id,
+        raw_telemetry=raw_telemetry,
+        output_dir=output_dir,
+        local_events_path=local_events_path,
+        local_inventory_path=local_inventory_path,
+        s3_manifest_path=s3_manifest_path,
+        signals_file=signals_file,
+        event_source=event_source,
+        local_auditd_path=local_auditd_path,
+        lookback_hours=lookback_hours,
+        lookback_anchor=lookback_anchor,
+        thioclaw_bin=thioclaw_bin,
+        run_id=run_id,
+        run_tier2=run_tier2,
+        docs_dir=docs_dir,
     )
-
-    verdict, score = compute_verdict(signal_hits, coverage)
-
-    scoped = set()
-    for r in loaded:
-        if "workload_id" in r.frame.columns:
-            scoped.update(
-                w for w in r.frame["workload_id"].dropna().unique().tolist()
-                if w and w != "ALL"
-            )
-    scoped_workloads = sorted(scoped) or ([workload_id] if workload_id and workload_id != "ALL" else [])
-
-    finding = Finding(
-        run_id=run_id, cve_id=cve_id, verdict=verdict, score=score,
-        scoped_workloads=scoped_workloads, signals=signal_hits,
-        source_coverage=coverage, response_plan=build_response_plan(verdict),
-    )
-
-    tier1_path = write_tier1(finding, output_path)
-
-    # --- invoke Tier 2 agent -----------------------------------------------
-    tier2_finding: dict = {}
-    if pathlib.Path(thioclaw_bin).exists():
-        res = subprocess.run([
-            thioclaw_bin, "investigate",
-            "--cve", cve_id, "--workload-id", workload_id,
-            "--tier1-results", str(tier1_path),
-            "--exploit-signals", signals_file,
-            "--raw-telemetry", raw_telemetry,
-            "--output-json", "--output-file", str(output_path / f"{run_id}_tier2.json"),
-        ], capture_output=True, text=True)
-        try:
-            tier2_path = output_path / f"{run_id}_tier2.json"
-            if tier2_path.exists():
-                tier2_finding = json.loads(tier2_path.read_text())
-            elif res.stdout:
-                tier2_finding = json.loads(res.stdout)
-        except json.JSONDecodeError:
-            pass
-
-    paths = write_final_report(
-        finding=finding, tier2_finding=tier2_finding,
-        findings_dir=output_path, docs_dir=pathlib.Path("docs"),
-    )
-
-    return {
-        "run_id": run_id,
-        "status": "success",
-        "elapsed_ms": 0,
-        "verdict": verdict,
-        "finding_yaml": str(paths.finding_yaml),
-        "finding_md": str(paths.report_md),
-        "finding_html": str(paths.report_html),
-    }

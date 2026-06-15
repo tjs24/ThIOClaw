@@ -1,0 +1,75 @@
+detection_id: DET-2026-0001
+description: "Web-server compromise: outbound C2 from a web worker, an unprivileged-to-root shell, and web-shell staging"
+attack_class: web_exploitation
+# A worked example of a BYO detection onboarded as DATA. Every rule below scores
+# through data_plane.predicates (a closed op vocabulary) — no bespoke pandas, no
+# code from any external repo is executed. This file is the template the
+# onboard-detections skill copies when mapping an adopter's SIEM rules.
+
+# Each rule's `match:` is evaluated by data_plane.generic against the
+# NormalizedEvent frame. `tier` is exploited | suspicious (drives the verdict).
+rules:
+  - id: WEBPROC_OUTBOUND_SOCKET
+    description: "A web-server worker opened an outbound INET socket (possible C2 beacon)"
+    query: R1
+    tier: suspicious
+    weight: 0.5
+    supported_sources: [osquery, auditd]
+    match:
+      event_type: socket
+      all:
+        - {column: socket_family, op: eq, value: 2}        # AF_INET
+        - {column: process_name, op: in, value: ["nginx", "apache2", "httpd", "php-fpm"]}
+
+  - id: PRIV_SHELL_FROM_WEB_UID
+    description: "Shell/redirector running euid=0 while its real uid is unprivileged (in-process escalation)"
+    query: R2
+    tier: exploited           # PRIMARY high-confidence signal
+    weight: 1.0
+    # osquery-only: auditd cannot stitch the same-PID uid->euid transition
+    # without auparse, so this signal is BLIND on an auditd-only run (mirrors
+    # the CVE's Q3). The blind cap then floors the verdict at inconclusive.
+    supported_sources: [osquery]
+    match:
+      event_type: process
+      all:
+        - {column: process_name, op: in, value: ["bash", "sh", "dash", "nc", "ncat", "socat"]}
+        - {column: euid, op: eq, value: 0}
+        - {column: uid, op: gt, value: 0}
+
+  - id: WEBSHELL_STAGING
+    description: "Script payload written under a web root or world-writable staging dir"
+    query: R3
+    tier: suspicious
+    weight: 0.6
+    supported_sources: [osquery, auditd]
+    match:
+      event_type: file
+      all:
+        - {column: file_path, op: startswith, value: ["/var/www/", "/tmp/", "/dev/shm/"]}
+      any:
+        - {column: file_path, op: contains, value: ".php"}
+        - {column: file_path, op: contains, value: ".sh"}
+
+verdict_logic:
+  # Evaluated by harness.finding.compute_verdict — identical math to every other
+  # target. Documented here for the analyst reading the pack.
+  exploited:
+    condition: "any exploited-tier rule fires AND total_weight >= 1.0"
+  suspicious:
+    condition: "total_weight >= 0.5 AND no exploited rule fires"
+  inconclusive_blind:
+    condition: "an exploited-tier rule is not visible to any loaded source (blind cap)"
+  benign:
+    condition: "total_weight == 0.0 AND no exploited-tier rule is blind"
+  inconclusive:
+    condition: "default"
+
+agent_context: |
+  DET-2026-0001 models a generic web-server compromise chain:
+  1. A web worker (nginx/apache/php-fpm) opens an outbound INET socket — a C2 beacon.
+  2. A shell or redirector runs with euid=0 while its real uid is unprivileged,
+     i.e. an in-process privilege escalation (the high-confidence "exploited" signal).
+  3. A script payload (.php/.sh) is staged under a web root or world-writable dir.
+  This is a TEMPLATE detection used to demonstrate onboarding a BYO detection as
+  data. Tune the process lists, paths, and weights to your environment.
