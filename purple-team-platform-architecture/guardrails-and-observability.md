@@ -75,7 +75,7 @@ What's emitted today:
   - `thioclaw_workloads_matched{cve}`
   - `thioclaw_findings_total{cve, verdict}`
   - `thioclaw_tier1_signals_matched{cve, signal_id}`
-- **OpenTelemetry traces** via `observability/traces.py` — span per investigation, child spans per tool call (the per-tool-call instrumentation is partial; see the "Known Limitations" section of the project README).
+- **Distributed traces** are not wired up yet — the agent's `get_tracer()` is a no-op shim, so spans are a planned addition rather than a current capability. Metrics + structured JSONL logs carry the observability story today.
 
 What a mature blue observability story needs that isn't there yet:
 

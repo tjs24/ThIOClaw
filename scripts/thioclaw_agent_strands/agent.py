@@ -20,16 +20,15 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-try:
-    from observability.traces import get_tracer
-except ImportError:
-    class _DummySpan:
-        def __enter__(self): return self
-        def __exit__(self, *args): pass
-        def set_attribute(self, *args): pass
-    class _DummyTracer:
-        def start_as_current_span(self, *args): return _DummySpan()
-    def get_tracer(): return _DummyTracer()
+# ponytail: tracing is a no-op shim. Wire a real OTel tracer here if per-tool
+# spans are ever needed; until then the agent runs without span overhead.
+class _DummySpan:
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def set_attribute(self, *args): pass
+class _DummyTracer:
+    def start_as_current_span(self, *args): return _DummySpan()
+def get_tracer(): return _DummyTracer()
 
 from strands import Agent
 from strands.models.litellm import LiteLLMModel

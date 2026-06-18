@@ -7,11 +7,9 @@ Dispatches to one of two framework implementations of the Tier 2 agent loop:
   - strands:                  scripts/thioclaw_agent_strands/ (Strands SDK)
 
 Select via THIOCLAW_FRAMEWORK env var, or --framework CLI flag.
-Legacy OPENCLAW_FRAMEWORK is honored with a one-release deprecation warning.
 
 Both implementations satisfy the same contract: take a tier1.json + signals YAML
 and return a verdict dict {verdict, confidence, reasoning_trace, recommended_action}.
-The bench's `framework` axis in models.yaml flips this seam per run.
 """
 import argparse
 import sys
@@ -24,19 +22,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 
 def _framework_from_env() -> str:
-    """Read THIOCLAW_FRAMEWORK with one-release fallback to OPENCLAW_FRAMEWORK."""
-    val = os.getenv("THIOCLAW_FRAMEWORK")
-    if val:
-        return val
-    legacy = os.getenv("OPENCLAW_FRAMEWORK")
-    if legacy:
-        print(
-            "[ThIOClaw] DEPRECATED: env var OPENCLAW_FRAMEWORK is deprecated; "
-            "use THIOCLAW_FRAMEWORK. Falling back for this release.",
-            file=sys.stderr,
-        )
-        return legacy
-    return "litellm-direct"
+    return os.getenv("THIOCLAW_FRAMEWORK", "litellm-direct")
 
 
 def _load_agent(framework: str):

@@ -266,5 +266,5 @@ export THIOCLAW_MODEL="claude-3-5-sonnet-20241022"
 ## Known Limitations
 
 - The HITL `propose_query_execution` tool currently uses a mock execution backend. Real SQL/pandas execution against live telemetry is not yet wired up.
-- Only one CVE target (CVE-2026-31431) is implemented as a reference. The framework is generic but requires new data plane scripts for each CVE.
-- The agent's observability traces use a dummy fallback when the OTel package path mismatches. Full trace instrumentation of individual tool calls is planned.
+- One bespoke CVE target (CVE-2026-31431) and one example generic detection (DET-2026-0001) ship as references. New row-local detections onboard as data (YAML predicates); relational ones still need a bespoke data plane script.
+- The Tier 2 agent runs without OTel span instrumentation — `get_tracer()` is a no-op shim in each agent. Real distributed tracing is not wired up; the metrics + structured-log layers are.

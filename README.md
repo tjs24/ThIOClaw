@@ -92,7 +92,7 @@ export THIOCLAW_FRAMEWORK=litellm-direct
 export THIOCLAW_FRAMEWORK=strands
 ```
 
-Both implementations share the same provider routing and verdict contract. The `framework` axis in `openclaw-bench/models.yaml` lets you compare them side-by-side per model.
+Both implementations share the same provider routing and verdict contract, so you can run the same benchmark cases against either (see [`bench/`](bench/README.md)) and compare.
 
 ### 3. Run an Investigation
 

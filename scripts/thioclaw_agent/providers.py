@@ -15,48 +15,17 @@ Supported (via LiteLLM):
   - vertex_ai       Google Vertex AI (Claude on Vertex or Gemini)
 
 Required env vars for each provider are documented inline below.
-
---------------------------------------------------------------------------
-Backwards compatibility (one release):
-  Legacy OPENCLAW_PROVIDER, OPENCLAW_MODEL, OPENCLAW_BASE_URL env vars are
-  still honored when the THIOCLAW_* equivalent is unset, with a deprecation
-  warning printed once per process. They will be removed in the next release.
---------------------------------------------------------------------------
 """
 from __future__ import annotations
 
 import os
-import sys
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 
-_LEGACY_WARNED: set[str] = set()
-
-
 def _env(var: str, default: Optional[str] = None) -> Optional[str]:
-    """Read THIOCLAW_<NAME> with fallback to legacy OPENCLAW_<NAME>.
-
-    One-shot deprecation warning per legacy variable; the new name always wins.
-    """
-    val = os.getenv(var)
-    if val is not None:
-        return val
-
-    if var.startswith("THIOCLAW_"):
-        legacy = "OPENCLAW_" + var[len("THIOCLAW_"):]
-        legacy_val = os.getenv(legacy)
-        if legacy_val is not None:
-            if legacy not in _LEGACY_WARNED:
-                print(
-                    f"[ThIOClaw] DEPRECATED: env var {legacy} is deprecated; "
-                    f"use {var}. Falling back for this release.",
-                    file=sys.stderr,
-                )
-                _LEGACY_WARNED.add(legacy)
-            return legacy_val
-
-    return default
+    """Read an env var (THIOCLAW_<NAME>), falling back to a default."""
+    return os.getenv(var, default)
 
 
 @dataclass(frozen=True)
@@ -197,7 +166,7 @@ def resolve_provider(provider: Optional[str] = None) -> ProviderResolution:
     """
     Order of precedence:
       1. explicit `provider` argument
-      2. THIOCLAW_PROVIDER env var (or legacy OPENCLAW_PROVIDER with warning)
+      2. THIOCLAW_PROVIDER env var
       3. inferred from THIOCLAW_MODEL prefix
       4. default: 'ollama'
     """
