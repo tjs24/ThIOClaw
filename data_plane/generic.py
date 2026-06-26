@@ -23,6 +23,7 @@ import yaml
 from data_plane.pipeline import run_tier1_pipeline
 from data_plane.predicates import match_rule, validate_match
 from harness.finding import TIER_EXPLOITED, TIER_SUSPICIOUS
+from harness.investigation import InvestigationRequest
 
 
 def load_detection_pack(signals_file: str):
@@ -77,43 +78,12 @@ def _make_score_frame(rules_by_id: dict[str, dict]):
 # ---------------------------------------------------------------------------
 # Entry point — same signature as every data-plane target
 # ---------------------------------------------------------------------------
-def run_investigation(
-    cve_id: str,                      # the detection id (Finding's opaque target id)
-    workload_id: str,
-    raw_telemetry: str,
-    output_dir: str,
-    local_events_path: str,
-    local_inventory_path: str,
-    s3_manifest_path: str,
-    lookback_hours: int = 24,
-    thioclaw_bin: str = "./scripts/thioclaw.py",
-    signals_file: str = "",
-    run_id: str = "",
-    event_source: str = "osquery",
-    local_auditd_path: str = "",
-    lookback_anchor: str = "latest_event",
-    run_tier2: bool = True,
-    docs_dir: str = "docs",
-    extra_params: dict = None,
-) -> dict:
-    signal_meta, rules_by_id = load_detection_pack(signals_file)
+def run_investigation(req: InvestigationRequest) -> dict:
+    """Score a BYO detection by building the pipeline's `score_frame` from the
+    pack's `match:` predicates — zero detection-specific code."""
+    signal_meta, rules_by_id = load_detection_pack(req.signals_file)
     return run_tier1_pipeline(
-        target_id=cve_id,
+        req,
         signal_meta=signal_meta,
         score_frame=_make_score_frame(rules_by_id),
-        workload_id=workload_id,
-        raw_telemetry=raw_telemetry,
-        output_dir=output_dir,
-        local_events_path=local_events_path,
-        local_inventory_path=local_inventory_path,
-        s3_manifest_path=s3_manifest_path,
-        signals_file=signals_file,
-        event_source=event_source,
-        local_auditd_path=local_auditd_path,
-        lookback_hours=lookback_hours,
-        lookback_anchor=lookback_anchor,
-        thioclaw_bin=thioclaw_bin,
-        run_id=run_id,
-        run_tier2=run_tier2,
-        docs_dir=docs_dir,
     )

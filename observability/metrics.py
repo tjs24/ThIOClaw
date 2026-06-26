@@ -4,13 +4,11 @@ observability/metrics.py
 OpenTelemetry metrics for the ThIOClaw harness.
 Exposes a Prometheus scrape endpoint on the configured port.
 
-Metrics exported:
+Metrics exported (all wired by the orchestrator):
   thioclaw_run_total              (counter)   cve_id, status
   thioclaw_run_duration_ms        (histogram)  cve_id
   thioclaw_workloads_matched      (gauge)      cve_id
   thioclaw_findings_total         (counter)    cve_id, verdict
-  thioclaw_notebook_duration_ms   (histogram)  cve_id
-  thioclaw_notebook_errors_total  (counter)    cve_id
   thioclaw_tier1_signals_matched  (counter)    cve_id, rule_id
   thioclaw_telemetry_rows_loaded  (gauge)      source
   thioclaw_docs_pages_generated   (counter)    cve_id
@@ -70,15 +68,6 @@ class HarnessMetrics:
                 "thioclaw_findings_total",
                 description="Total findings by verdict",
             )
-            self._notebook_duration = meter.create_histogram(
-                "thioclaw_notebook_duration_ms",
-                description="Notebook execution duration",
-                unit="ms",
-            )
-            self._notebook_errors = meter.create_counter(
-                "thioclaw_notebook_errors_total",
-                description="Notebook execution errors",
-            )
             self._signals_counter = meter.create_counter(
                 "thioclaw_tier1_signals_matched",
                 description="Tier 1 signal rule matches",
@@ -126,13 +115,6 @@ class HarnessMetrics:
         if not self._enabled:
             return
         self._findings_counter.add(1, {"cve_id": cve_id, "verdict": verdict})
-
-    def record_notebook(self, cve_id: str, elapsed_ms: int, error: bool = False) -> None:
-        if not self._enabled:
-            return
-        self._notebook_duration.record(elapsed_ms, {"cve_id": cve_id})
-        if error:
-            self._notebook_errors.add(1, {"cve_id": cve_id})
 
     def record_signal_match(self, cve_id: str, rule_id: str) -> None:
         if not self._enabled:

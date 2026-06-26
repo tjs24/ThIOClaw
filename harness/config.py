@@ -28,7 +28,6 @@ class TelemetryConfig:
 @dataclass
 class InventoryConfig:
     csv_path: str = "./data/inventory.csv"
-    refresh_interval_seconds: int = 60
 
 
 @dataclass
@@ -39,7 +38,6 @@ class AWSConfig:
 @dataclass
 class AgentConfig:
     thioclaw_bin: str = "./scripts/thioclaw.py"
-    timeout_seconds: int = 120
 
 
 @dataclass
@@ -52,15 +50,12 @@ class OrchestratorConfig:
 class OutputConfig:
     findings_dir: str = "./findings"
     docs_dir: str = "./docs"
-    yaml: bool = True
-    markdown: bool = True
 
 
 @dataclass
 class ObservabilityConfig:
     log_path: str = "./logs/agent_runs.jsonl"
     metrics_port: int = 9090
-    trace_endpoint: Optional[str] = None
     service_name: str = "thioclaw-harness"
 
 

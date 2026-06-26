@@ -29,6 +29,8 @@ from pathlib import Path
 
 import yaml
 
+from harness.investigation import InvestigationRequest
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CASES_DIR = REPO_ROOT / "bench" / "cases"
 
@@ -63,8 +65,8 @@ def _run_one(spec: dict, case: dict, tier2: bool, workdir: Path) -> dict:
     out_dir = workdir / case["name"]
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    result = module.run_investigation(
-        cve_id=spec["detection"],
+    req = InvestigationRequest(
+        target_id=spec["detection"],
         workload_id="ALL",
         raw_telemetry="local",
         output_dir=str(out_dir),
@@ -78,6 +80,7 @@ def _run_one(spec: dict, case: dict, tier2: bool, workdir: Path) -> dict:
         run_tier2=tier2,
         docs_dir=str(out_dir / "docs"),          # keep reports out of the repo docs/
     )
+    result = module.run_investigation(req)
 
     tier1 = json.loads(Path(result["tier1_json"]).read_text())
     actual_verdict = tier1["verdict"]

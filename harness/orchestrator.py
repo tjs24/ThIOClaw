@@ -24,7 +24,7 @@ from typing import Optional
 
 from harness.config import HarnessConfig, CVETarget, load_config, resolve_telemetry_source
 from harness.ingester import InventoryIngester
-from harness.scoping import determine_affected_workloads
+from harness.investigation import InvestigationRequest
 from observability.logger import get_structured_logger
 from observability.metrics import HarnessMetrics
 
@@ -61,12 +61,11 @@ def investigate_target(
         raw_telemetry=raw_telemetry,
     )
 
-    # 1. Resolve workloads in scope for this investigation
-    workloads_df = determine_affected_workloads(
-        ingester=ingester,
-        trigger_assessments=target.trigger_assessments,
-        skip_assessments=target.skip_assessments,
-    )
+    # 1. Resolve workloads in scope for this investigation. The inventory module
+    #    (the ingester) owns this query; trigger_assessments selects the rows.
+    #    (skip_assessments is declared on the target as future-intent config but
+    #    is not yet enforced as a subtractive filter — see docs/adr/0001.)
+    workloads_df = ingester.get_vulnerable_workloads(target.trigger_assessments)
     n_workloads = len(workloads_df)
     logger.info("Found %d workload(s) to investigate for %s", n_workloads, target.cve_id)
     metrics.record_workloads_matched(target.cve_id, n_workloads)
@@ -83,25 +82,36 @@ def investigate_target(
         logger.error("Data plane script %s not found.", target.script)
         return
 
-    result = dp.run_investigation(
-        cve_id=target.cve_id,
+    req = InvestigationRequest(
+        target_id=target.cve_id,
         workload_id="ALL",
         raw_telemetry=raw_telemetry,
         output_dir=cfg.output.findings_dir,
         local_events_path=cfg.telemetry.local_json_path,
         local_inventory_path=cfg.inventory.csv_path,
         s3_manifest_path=cfg.telemetry.s3_manifest_path,
-        lookback_hours=cfg.telemetry.lookback_hours,
-        thioclaw_bin=cfg.agent.thioclaw_bin,
         signals_file=target.signals_file,
         event_source=cfg.telemetry.event_source,
         local_auditd_path=cfg.telemetry.local_auditd_path,
+        lookback_hours=cfg.telemetry.lookback_hours,
         lookback_anchor=cfg.telemetry.lookback_anchor,
+        thioclaw_bin=cfg.agent.thioclaw_bin,
     )
+    result = dp.run_investigation(req)
 
     status = result.get("status", "error")
     elapsed_ms = result.get("elapsed_ms", 0)
     metrics.record_run(target.cve_id, status, elapsed_ms)
+
+    # Emit the per-finding + per-signal + per-source metrics promised in
+    # CLAUDE.md (previously defined but never called).
+    if status != "error":
+        metrics.record_finding(target.cve_id, result.get("verdict", "unknown"))
+        for sid in result.get("signals_fired", []):
+            metrics.record_signal_match(target.cve_id, sid)
+        for source, rows in result.get("telemetry_rows", {}).items():
+            metrics.record_telemetry_rows(source, rows)
+        metrics.record_docs_page(target.cve_id)
 
     structured_log.info(
         "run_complete",
@@ -204,7 +214,10 @@ def main() -> None:
     Path("logs").mkdir(exist_ok=True)
 
     structured_log = get_structured_logger(cfg.observability.log_path)
-    metrics = HarnessMetrics(port=cfg.observability.metrics_port)
+    metrics = HarnessMetrics(
+        port=cfg.observability.metrics_port,
+        service_name=cfg.observability.service_name,
+    )
     ingester = InventoryIngester(csv_path=cfg.inventory.csv_path)
     ingester.ingest()
 

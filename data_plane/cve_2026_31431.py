@@ -16,6 +16,7 @@ inventory snapshot.
 import pandas as pd
 
 from data_plane.pipeline import run_tier1_pipeline
+from harness.investigation import InvestigationRequest
 
 # Signal weight / tier / query id. Source support is read from the signal YAML.
 SIGNAL_META: dict[str, tuple[float, str, str]] = {
@@ -93,43 +94,12 @@ def _score_inventory_signals(inventory_df: pd.DataFrame) -> dict[str, bool]:
 # ---------------------------------------------------------------------------
 # Entry point — thin wrapper over the shared Tier 1 pipeline
 # ---------------------------------------------------------------------------
-def run_investigation(
-    cve_id: str,
-    workload_id: str,
-    raw_telemetry: str,
-    output_dir: str,
-    local_events_path: str,
-    local_inventory_path: str,
-    s3_manifest_path: str,
-    lookback_hours: int = 24,
-    thioclaw_bin: str = "./scripts/thioclaw.py",
-    signals_file: str = "",
-    run_id: str = "",
-    event_source: str = "osquery",
-    local_auditd_path: str = "",
-    lookback_anchor: str = "latest_event",
-    run_tier2: bool = True,
-    docs_dir: str = "docs",
-    extra_params: dict = None,
-) -> dict:
+def run_investigation(req: InvestigationRequest) -> dict:
+    """Score CVE-2026-31431 by handing the shared pipeline this module's bespoke
+    behaviour: Q2-Q6 over the event frame plus the Q1 inventory snapshot."""
     return run_tier1_pipeline(
-        target_id=cve_id,
+        req,
         signal_meta=SIGNAL_META,
         score_frame=score_events,
         score_inventory=_score_inventory_signals,
-        workload_id=workload_id,
-        raw_telemetry=raw_telemetry,
-        output_dir=output_dir,
-        local_events_path=local_events_path,
-        local_inventory_path=local_inventory_path,
-        s3_manifest_path=s3_manifest_path,
-        signals_file=signals_file,
-        event_source=event_source,
-        local_auditd_path=local_auditd_path,
-        lookback_hours=lookback_hours,
-        lookback_anchor=lookback_anchor,
-        thioclaw_bin=thioclaw_bin,
-        run_id=run_id,
-        run_tier2=run_tier2,
-        docs_dir=docs_dir,
     )

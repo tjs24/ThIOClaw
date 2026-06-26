@@ -11,19 +11,21 @@ import pytest
 import yaml
 
 from data_plane import generic
+from harness.investigation import InvestigationRequest
 
 REPO = Path(__file__).resolve().parent.parent
 PACK = str(REPO / "signals" / "DET-2026-0001.yaml")
 
 
 def _run(evidence, out_dir, signals_file=PACK, event_source="osquery", auditd_path=""):
-    res = generic.run_investigation(
-        cve_id="DET-2026-0001", workload_id="ALL", raw_telemetry="local",
+    req = InvestigationRequest(
+        target_id="DET-2026-0001", workload_id="ALL", raw_telemetry="local",
         output_dir=str(out_dir), local_events_path=str(evidence),
         local_inventory_path="", s3_manifest_path="", signals_file=signals_file,
         event_source=event_source, local_auditd_path=auditd_path,
         thioclaw_bin="/nonexistent", run_tier2=False, docs_dir=str(out_dir / "docs"),
     )
+    res = generic.run_investigation(req)
     return json.loads(Path(res["tier1_json"]).read_text())
 
 
@@ -68,6 +70,23 @@ def test_blind_exploited_signal_caps_verdict_at_inconclusive(tmp_path):
     d = _run(REPO / "bench" / "evidence" / "det_2026_0001_benign.json",
              tmp_path, signals_file=str(blind_pack))
     assert d["verdict"] == "inconclusive"               # not benign — blind cap held
+
+
+def test_pipeline_result_exposes_metrics_fields(tmp_path):
+    """The orchestrator's metric wiring reads signals_fired + telemetry_rows off
+    the result dict (not the on-disk Finding the benchmark inspects). Pin that
+    contract here so a pipeline change can't silently drop the keys."""
+    req = InvestigationRequest(
+        target_id="DET-2026-0001", workload_id="ALL", raw_telemetry="local",
+        output_dir=str(tmp_path),
+        local_events_path=str(REPO / "bench" / "evidence" / "det_2026_0001_compromise.json"),
+        local_inventory_path="", s3_manifest_path="", signals_file=PACK,
+        thioclaw_bin="/nonexistent", run_tier2=False, docs_dir=str(tmp_path / "docs"),
+    )
+    res = generic.run_investigation(req)
+    assert set(res["signals_fired"]) == {
+        "WEBPROC_OUTBOUND_SOCKET", "PRIV_SHELL_FROM_WEB_UID", "WEBSHELL_STAGING"}
+    assert res["telemetry_rows"].get("osquery", 0) > 0
 
 
 def test_malformed_pack_fails_loudly(tmp_path):

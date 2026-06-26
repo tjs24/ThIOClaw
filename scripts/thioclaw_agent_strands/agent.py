@@ -33,6 +33,7 @@ def get_tracer(): return _DummyTracer()
 from strands import Agent
 from strands.models.litellm import LiteLLMModel
 
+from harness.tier2_contract import inconclusive_verdict
 from observability.agent_events import AgentEventEmitter, AgentSession
 from observability.guardrails import GuardrailPolicy
 from thioclaw_agent.providers import (
@@ -133,13 +134,8 @@ class ThIOClawStrandsAgent:
             if capture.verdict is not None:
                 return capture.verdict
 
-            return {
-                "verdict": "inconclusive",
-                "confidence": 0.0,
-                "reasoning_trace": (
-                    "Strands agent loop returned without calling submit_verdict. "
-                    "This may indicate a tool-call validity failure, model-side "
-                    "refusal, or token / turn budget exhaustion. Manual review required."
-                ),
-                "recommended_action": "Manual review required.",
-            }
+            return inconclusive_verdict(
+                "Strands agent loop returned without calling submit_verdict. "
+                "This may indicate a tool-call validity failure, model-side "
+                "refusal, or token / turn budget exhaustion. Manual review required."
+            )

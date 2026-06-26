@@ -30,6 +30,7 @@ class DummyTracer:
     def start_as_current_span(self, *args): return DummySpan()
 def get_tracer(): return DummyTracer()
 
+from harness.tier2_contract import inconclusive_verdict
 from observability.agent_events import AgentEventEmitter, AgentSession
 from observability.guardrails import GuardrailPolicy, classify
 from thioclaw_agent.prompts import SYSTEM_PROMPT
@@ -161,12 +162,9 @@ class ThIOClawAgent:
 
             if final_verdict is not None:
                 return final_verdict
-            return {
-                "verdict": "inconclusive",
-                "reasoning_trace": "Agent exhausted maximum tool iterations without submitting a verdict.",
-                "confidence": 0.0,
-                "recommended_action": "Manual review required.",
-            }
+            return inconclusive_verdict(
+                "Agent exhausted maximum tool iterations without submitting a verdict."
+            )
 
     # ------------------------------------------------------------------
     # Tool dispatch — single seam where observability + guardrails apply

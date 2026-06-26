@@ -45,19 +45,16 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-
-# --- Safety classification ------------------------------------------------
-SAFETY_READ_ONLY = "read_only"
-SAFETY_STATE_CHANGING = "state_changing"
-SAFETY_TERMINAL = "terminal"
-
-TOOL_SAFETY_CLASS: dict[str, str] = {
-    "get_tier1_summary":        SAFETY_READ_ONLY,
-    "get_cve_theoretical_path": SAFETY_READ_ONLY,
-    "get_exploit_evidence":     SAFETY_READ_ONLY,
-    "propose_query_execution":  SAFETY_STATE_CHANGING,
-    "submit_verdict":           SAFETY_TERMINAL,
-}
+# The tool catalogue (names + safety classes) and the verdict vocabulary are
+# defined once in the Tier 2 contract (decision #2). Re-exported here so the
+# guardrail remains the import site for SAFETY_* / TOOL_SAFETY_CLASS / classify.
+from harness.tier2_contract import (  # noqa: F401
+    ALLOWED_VERDICTS,
+    SAFETY_READ_ONLY,
+    SAFETY_STATE_CHANGING,
+    SAFETY_TERMINAL,
+    TOOL_SAFETY_CLASS,
+)
 
 
 def classify(tool_name: str) -> str:
@@ -78,7 +75,7 @@ _DESTRUCTIVE_SQL_PATTERN = re.compile(
 # Paths the agent is allowed to nominate as targets for signature updates.
 _ALLOWED_SIGNATURE_PREFIXES = ("queries/", "signals/")
 
-_ALLOWED_VERDICTS = {"exploited", "suspicious", "benign", "inconclusive"}
+_ALLOWED_VERDICTS = set(ALLOWED_VERDICTS)
 
 # Default budgets. Overridable by passing a custom GuardrailPolicy.
 DEFAULT_MAX_TOTAL_CALLS = 30

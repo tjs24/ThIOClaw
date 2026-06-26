@@ -34,6 +34,7 @@ from harness.finding import (
     build_response_plan,
     compute_verdict,
 )
+from harness.investigation import InvestigationRequest
 from harness.report_writer import write_tier1, write_final_report
 from telemetry.sources import SOURCE_REGISTRY
 
@@ -79,57 +80,47 @@ def evidence(df: pd.DataFrame, n: int = 3) -> list[dict]:
 # The pipeline
 # ---------------------------------------------------------------------------
 def run_tier1_pipeline(
+    req: InvestigationRequest,
     *,
-    target_id: str,
     signal_meta: dict[str, tuple[float, str, str]],
     score_frame: ScoreFrame,
-    workload_id: str,
-    raw_telemetry: str,
-    output_dir: str,
-    local_events_path: str,
-    local_inventory_path: str,
-    s3_manifest_path: str,
-    signals_file: str = "",
-    event_source: str = "osquery",
-    local_auditd_path: str = "",
-    lookback_hours: int = 24,
-    lookback_anchor: str = "latest_event",
-    thioclaw_bin: str = "./scripts/thioclaw.py",
-    run_id: str = "",
     score_inventory: Optional[ScoreInventory] = None,
-    run_tier2: bool = True,
-    docs_dir: str = "docs",
 ) -> dict:
     """Run the full deterministic Tier 1 + (optional) Tier 2 investigation.
 
-    `signal_meta` maps signal id -> (weight, tier, query_label). `score_frame`
-    turns one normalized frame into {signal id: matching rows}. `score_inventory`
+    `req` carries the per-run environment (paths, telemetry source, lookback,
+    Tier 2 toggle — see harness.investigation.InvestigationRequest). The three
+    keyword args are the detection's behaviour, supplied by the target module:
+    `signal_meta` maps signal id -> (weight, tier, query_label); `score_frame`
+    turns one normalized frame into {signal id: matching rows}; `score_inventory`
     (optional) handles snapshot signals that read the inventory CSV rather than
-    the event stream. `run_tier2=False` produces a Tier-1-only Finding (no agent
-    subprocess) — used by the benchmark runner for a model-independent baseline.
+    the event stream. `req.run_tier2=False` produces a Tier-1-only Finding (no
+    agent subprocess) — the benchmark's model-independent baseline.
     """
-    run_id = run_id or str(uuid.uuid4())
-    output_path = pathlib.Path(output_dir)
+    target_id = req.target_id
+    workload_id = req.workload_id
+    run_id = req.run_id or str(uuid.uuid4())
+    output_path = pathlib.Path(req.output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
     now_ts = datetime.datetime.now(datetime.timezone.utc).timestamp()
 
-    configured = CONFIGURED_SOURCES.get(event_source, ["osquery"])
-    source_paths = {"osquery": local_events_path, "auditd": local_auditd_path}
+    configured = CONFIGURED_SOURCES.get(req.event_source, ["osquery"])
+    source_paths = {"osquery": req.local_events_path, "auditd": req.local_auditd_path}
 
     # --- ingest every configured source through the seam (decision 2.b) ----
     results = []
     inventory_df = pd.DataFrame()
-    if raw_telemetry == "local":
+    if req.raw_telemetry == "local":
         for name in configured:
             adapter = SOURCE_REGISTRY[name](
                 workload_id_default=(workload_id if workload_id != "ALL" else "ALL")
             )
             results.append(adapter.ingest(
                 source_paths.get(name, ""), workload_id=workload_id,
-                lookback_hours=lookback_hours, anchor=lookback_anchor, now_ts=now_ts,
+                lookback_hours=req.lookback_hours, anchor=req.lookback_anchor, now_ts=now_ts,
             ))
         try:
-            inventory_df = pd.read_csv(local_inventory_path, dtype=str)
+            inventory_df = pd.read_csv(req.local_inventory_path, dtype=str)
         except Exception:
             inventory_df = pd.DataFrame()
 
@@ -138,7 +129,7 @@ def run_tier1_pipeline(
     per_source_hits = {r.source: score_frame(r.frame) for r in loaded}
     inventory_fired = score_inventory(inventory_df) if score_inventory else {}
 
-    supported = supported_sources(signals_file)
+    supported = supported_sources(req.signals_file)
 
     # --- reconcile per-source results into one Finding (decision 1.a) ------
     signal_hits: list[SignalHit] = []
@@ -196,13 +187,13 @@ def run_tier1_pipeline(
 
     # --- invoke Tier 2 agent (skipped for the Tier-1-only benchmark) -------
     tier2_finding: dict = {}
-    if run_tier2 and pathlib.Path(thioclaw_bin).exists():
+    if req.run_tier2 and pathlib.Path(req.thioclaw_bin).exists():
         res = subprocess.run([
-            thioclaw_bin, "investigate",
+            req.thioclaw_bin, "investigate",
             "--cve", target_id, "--workload-id", workload_id,
             "--tier1-results", str(tier1_path),
-            "--exploit-signals", signals_file,
-            "--raw-telemetry", raw_telemetry,
+            "--exploit-signals", req.signals_file,
+            "--raw-telemetry", req.raw_telemetry,
             "--output-json", "--output-file", str(output_path / f"{run_id}_tier2.json"),
         ], capture_output=True, text=True)
         try:
@@ -216,7 +207,7 @@ def run_tier1_pipeline(
 
     paths = write_final_report(
         finding=finding, tier2_finding=tier2_finding,
-        findings_dir=output_path, docs_dir=pathlib.Path(docs_dir),
+        findings_dir=output_path, docs_dir=pathlib.Path(req.docs_dir),
     )
 
     return {
@@ -225,6 +216,11 @@ def run_tier1_pipeline(
         "elapsed_ms": 0,
         "verdict": verdict,
         "score": score,
+        # signals_fired + telemetry_rows let the orchestrator emit the
+        # thioclaw_tier1_signals_matched / thioclaw_telemetry_rows_loaded
+        # metrics without re-reading the Finding off disk.
+        "signals_fired": finding.signals_fired(),
+        "telemetry_rows": {r.source: int(len(r.frame)) for r in loaded},
         "tier1_json": str(tier1_path),
         "finding_yaml": str(paths.finding_yaml),
         "finding_md": str(paths.report_md),

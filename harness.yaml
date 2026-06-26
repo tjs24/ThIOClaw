@@ -1,6 +1,5 @@
 inventory:
   csv_path: ./data/sample_inventory.csv
-  refresh_interval_seconds: 60
 
 telemetry:
   # Event collector format. Two orthogonal axes:
@@ -26,7 +25,6 @@ aws:
 
 agent:
   thioclaw_bin: ./scripts/thioclaw.py
-  timeout_seconds: 120
 
 orchestrator:
   run_interval_seconds: 300
@@ -35,11 +33,8 @@ orchestrator:
 output:
   findings_dir: ./findings
   docs_dir: ./docs
-  yaml: true
-  markdown: true
 
 observability:
   log_path: ./logs/agent_runs.jsonl
   metrics_port: 9090
-  trace_endpoint: null           # Set to OTel collector URL to enable remote export
   service_name: thioclaw-harness
